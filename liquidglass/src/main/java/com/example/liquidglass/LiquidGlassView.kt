@@ -2113,15 +2113,22 @@ open class LiquidGlassView @JvmOverloads constructor(
         """.trimMargin())
     }
 
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        if (!enabled && isGlassPressed) {
+            // 取消当前按压，避免重新启用后抬手触发旧点击。
+            isPressed = false
+            releaseTouchFeedback()
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // 点击、长按、Tooltip 和移出后的取消由框架统一处理，避免重复派发点击。
         val handled = super.onTouchEvent(event)
-        if (!isEnabled) {
-            if (isGlassPressed) releaseTouchFeedback()
-            return handled
-        }
+        val action = event.actionMasked
+        if (!isEnabled || (action != MotionEvent.ACTION_DOWN && !isGlassPressed)) return handled
 
-        when (event.actionMasked) {
+        when (action) {
             MotionEvent.ACTION_DOWN -> {
                 touchX = event.x
                 touchY = event.y
