@@ -88,7 +88,7 @@ class LiquidGlassTouchTest {
         val clicks = AtomicInteger()
         onMain { fixture.glass.setOnClickListener { clicks.incrementAndGet() } }
         touch(fixture, MotionEvent.ACTION_DOWN)
-        touch(fixture, MotionEvent.ACTION_MOVE, outside = true)
+        touch(fixture, MotionEvent.ACTION_MOVE, xFraction = 1.5f)
         touch(fixture, MotionEvent.ACTION_MOVE)
         touch(fixture, MotionEvent.ACTION_UP)
         instrumentation.waitForIdleSync()
@@ -108,6 +108,37 @@ class LiquidGlassTouchTest {
         touch(fixture, MotionEvent.ACTION_UP)
         instrumentation.waitForIdleSync()
         assertEquals(0, clicks.get())
+    }
+
+    @Test
+    fun disablingWhilePressedCancelsGesture() = withGlass { fixture ->
+        val clicks = AtomicInteger()
+        onMain { fixture.glass.setOnClickListener { clicks.incrementAndGet() } }
+        touch(fixture, MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(200)
+        onMain {
+            assertTrue(fixture.glass.scaleX < 1f)
+            fixture.glass.isEnabled = false
+        }
+
+        SystemClock.sleep(350)
+        onMain {
+            assertEquals(1f, fixture.glass.scaleX, 0.001f)
+            assertEquals(1f, fixture.glass.scaleY, 0.001f)
+            assertFalse(fixture.glass.isPressed)
+            fixture.glass.isEnabled = true
+        }
+
+        touch(fixture, MotionEvent.ACTION_MOVE, xFraction = 0.75f)
+        onMain { assertEquals(1f, fixture.glass.scaleX, 0.001f) }
+        touch(fixture, MotionEvent.ACTION_UP)
+        instrumentation.waitForIdleSync()
+        assertEquals(0, clicks.get())
+
+        touch(fixture, MotionEvent.ACTION_DOWN)
+        touch(fixture, MotionEvent.ACTION_UP)
+        instrumentation.waitForIdleSync()
+        assertEquals(1, clicks.get())
     }
 
     @Test
@@ -162,14 +193,13 @@ class LiquidGlassTouchTest {
         }
     }
 
-    private fun touch(fixture: Fixture, action: Int, outside: Boolean = false) = onMain {
+    private fun touch(fixture: Fixture, action: Int, xFraction: Float = 0.5f) = onMain {
         val point = IntArray(2)
         val origin = IntArray(2)
         fixture.glass.getLocationOnScreen(point)
         fixture.activity.window.decorView.getLocationOnScreen(origin)
         if (action == MotionEvent.ACTION_DOWN) fixture.downTime = SystemClock.uptimeMillis()
-        val x = (point[0] - origin[0] + fixture.glass.width / 2 +
-            if (outside) fixture.glass.width + 100 else 0).toFloat()
+        val x = point[0] - origin[0] + fixture.glass.width * xFraction
         val y = (point[1] - origin[1] + fixture.glass.height / 2).toFloat()
         val event = MotionEvent.obtain(fixture.downTime, SystemClock.uptimeMillis(), action, x, y, 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
