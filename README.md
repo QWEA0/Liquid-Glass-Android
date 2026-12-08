@@ -274,6 +274,7 @@ pipeline; below API 33 they are accepted and silently ignored — no exception i
 | `useShaderPipeline` | Boolean | `true` | — | `false` forces the classic pipeline even on 33+ |
 | `useHardwareBlurWhenPossible` | Boolean | `true` | — | `false` also disables the lens pipeline, not just hardware blur |
 | `debugApiLevelCap` | Int | `MAX_VALUE` | API level | Debug only: clamp the pipeline tier to preview older devices (36 AGSL extras / 33 lens / 31 classic GPU / below = CPU) |
+| `debugUseNativeBackdrop` | Boolean | `false` | — | Debug only. On Android 17 QPR2 (API 37.2+), use the system backdrop for the default source with inward refraction and shadow disabled. The demo exposes a switch in **Backdrop → Same parent**. |
 | `effectiveApiLevel` | Int | — | read-only | `min(device SDK, debugApiLevelCap)` — the tier actually in use |
 | `blurAmount` | Float | `0.0625f` | 0–1 | Blur radius as a fraction of view size |
 | `saturation` | Float | `140f` | percent | 100 = unchanged |
@@ -525,6 +526,8 @@ dependencies {
 ```
 
 ### 🛠️ Build
+
+Building from source requires JDK 17 and Android SDK Platform 37.2.
 
 ```bash
 # Clone the repository
@@ -780,6 +783,7 @@ glass.blurMethod = BlurMethod.SMART         // 合法枚举名见下方表格
 | `useShaderPipeline` | Boolean | `true` | — | 设 `false` 可在 33+ 上强制走经典管线 |
 | `useHardwareBlurWhenPossible` | Boolean | `true` | — | 设 `false` 会连透镜管线一起关掉，不只是硬件模糊 |
 | `debugApiLevelCap` | Int | `MAX_VALUE` | API 级别 | 仅调试：钳制管线分层，预览低版本效果（36 AGSL 增强 / 33 透镜 / 31 经典 GPU / 以下 CPU） |
+| `debugUseNativeBackdrop` | Boolean | `false` | — | 仅调试。Android 17 QPR2（API 37.2+）上，默认背景来源、向内折射且关闭阴影时使用系统背景取样。演示应用的 **背景源 → 同一容器** 提供对照开关。 |
 | `effectiveApiLevel` | Int | — | 只读 | `min(设备 SDK, debugApiLevelCap)`，即实际生效的分层级别 |
 | `blurAmount` | Float | `0.0625f` | 0–1 | 模糊半径（占视图尺寸比例） |
 | `saturation` | Float | `140f` | 百分比 | 100 = 不变 |
@@ -1008,6 +1012,8 @@ dependencies {
 ```
 
 ### 🛠️ 构建
+
+从源码构建需要 JDK 17 和 Android SDK Platform 37.2。
 
 ```bash
 # 克隆仓库

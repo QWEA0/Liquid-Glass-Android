@@ -21,6 +21,7 @@
  */
 package com.example.liquidglass
 
+import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RenderEffect
@@ -333,6 +334,12 @@ internal class GlassLensRenderer {
     private var lastWidth = 0
     private var lastHeight = 0
     private var lastMargin = -1
+    private var lastEffect: RenderEffect? = null
+    private var recordedEffect: RenderEffect? = null
+    private var nativeEffect: RenderEffect? = null
+
+    val isUsingNativeBackdrop: Boolean
+        get() = nativeEffect != null
 
     private val location = IntArray(2)
     private val parentLocation = IntArray(2)
@@ -356,7 +363,8 @@ internal class GlassLensRenderer {
         canvas: Canvas,
         glassView: LiquidGlassView,
         params: LensParams,
-        margin: Int
+        margin: Int,
+        useNativeBackdrop: Boolean
     ): Boolean {
         if (shaderBroken) return false
         if (!canvas.isHardwareAccelerated) return false
@@ -366,15 +374,25 @@ internal class GlassLensRenderer {
         val height = glassView.height
         if (width <= 0 || height <= 0) return false
 
-        val sh = shader ?: try {
-            RuntimeShader(LENS_AGSL).also { shader = it }
-        } catch (e: Exception) {
-            // AGSL 编译失败：标记不可用，让调用方永久回退旧管线
-            Log.e(TAG, "Lens AGSL compile failed, falling back", e)
-            shaderBroken = true
-            return false
+        if (useNativeBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+            Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.CINNAMON_BUN_2
+        ) {
+            // 系统在本 View 绘制前读取已合成的背景。着色器坐标从 View 左上角开始。
+            val boundsChanged = updateSampleBounds(
+                outward = false, margin = 0, width = width, height = height,
+                recW = width, recH = height, offsetX = 0f, offsetY = 0f,
+                parentW = parent.width, parentH = parent.height
+            )
+            val effect = prepareEffect(params, 0, width, height, boundsChanged) ?: return false
+            if (effect !== nativeEffect) {
+                glassView.setBackdropRenderEffect(effect)
+                nativeEffect = effect
+            }
+            releaseBackdropCache()
+            return true
         }
 
+        clearNativeBackdrop(glassView)
         // 计算相对背景视图的偏移（屏幕坐标差：兼容滚动容器，且背景视图在
         // 另一个 window（Dialog/PopupWindow）时也成立）
         glassView.getLocationOnScreen(location)
@@ -389,20 +407,10 @@ internal class GlassLensRenderer {
             offsetX, offsetY, parent.width, parent.height
         )
 
-        if (boundsChanged || params != lastParams ||
-            width != lastWidth || height != lastHeight || margin != lastMargin
-        ) {
-            try {
-                renderNode.setRenderEffect(buildEffect(sh, params, margin, width, height))
-            } catch (e: Exception) {
-                Log.e(TAG, "Lens effect build failed, falling back", e)
-                shaderBroken = true
-                return false
-            }
-            lastParams = params
-            lastWidth = width
-            lastHeight = height
-            lastMargin = margin
+        val effect = prepareEffect(params, margin, width, height, boundsChanged) ?: return false
+        if (effect !== recordedEffect) {
+            renderNode.setRenderEffect(effect)
+            recordedEffect = effect
         }
 
         if (params.outward) {
@@ -425,6 +433,42 @@ internal class GlassLensRenderer {
             canvas.drawRenderNode(renderNode)
         }
         return true
+    }
+
+    private fun prepareEffect(
+        params: LensParams,
+        margin: Int,
+        width: Int,
+        height: Int,
+        boundsChanged: Boolean
+    ): RenderEffect? {
+        if (!boundsChanged && params == lastParams &&
+            width == lastWidth && height == lastHeight && margin == lastMargin
+        ) {
+            return lastEffect
+        }
+
+        val effect = try {
+            val runtimeShader = shader ?: RuntimeShader(LENS_AGSL).also { shader = it }
+            buildEffect(runtimeShader, params, margin, width, height)
+        } catch (e: Exception) {
+            Log.e(TAG, "Lens effect build failed, falling back", e)
+            shaderBroken = true
+            return null
+        }
+        lastParams = params
+        lastWidth = width
+        lastHeight = height
+        lastMargin = margin
+        lastEffect = effect
+        return effect
+    }
+
+    @SuppressLint("NewApi") // nativeEffect 只会在 API 37.2+ 赋值
+    fun clearNativeBackdrop(glassView: LiquidGlassView) {
+        if (nativeEffect == null) return
+        glassView.setBackdropRenderEffect(null)
+        nativeEffect = null
     }
 
     /** 把背景来源画进 renderNode（节点局部坐标，原点在外扩后的录制区左上角） */
@@ -562,7 +606,8 @@ internal class GlassLensRenderer {
         backdropCapture.release()
     }
 
-    fun release() {
+    fun release(glassView: LiquidGlassView) {
+        clearNativeBackdrop(glassView)
         renderNode.discardDisplayList()
         backdropCapture.release()
         layerNode.discardDisplayList()

@@ -966,6 +966,20 @@ open class LiquidGlassView @JvmOverloads constructor(
     val effectiveApiLevel: Int
         get() = minOf(Build.VERSION.SDK_INT, debugApiLevelCap)
 
+    /**
+     * 调试用：API 37.2+ 可直接对同窗口内已经绘制的背景应用透镜。
+     * 只用于默认背景来源、向内折射且关闭阴影的硬件管线，其余场景自动回退。
+     */
+    var debugUseNativeBackdrop = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                lensRenderer?.clearNativeBackdrop(this)
+            }
+            invalidate()
+        }
+
     // 触摸交互状态
     private var touchX = 0f
     private var touchY = 0f
@@ -1306,6 +1320,7 @@ open class LiquidGlassView @JvmOverloads constructor(
 
         // ✅ 无障碍降级：不透明材质（Reduce Transparency）
         if (shouldRenderOpaque()) {
+            clearNativeBackdrop(canvas)
             releaseBackdropCaches()
             drawOpaqueFallback(canvas)
             return
@@ -1315,11 +1330,13 @@ open class LiquidGlassView @JvmOverloads constructor(
         if (tryDrawLensGlass(canvas, calculatedBlurRadius)) {
             if (Build.VERSION.SDK_INT >= 31) hardwareBlur?.releaseBackdropCache()
             // 边缘高光由着色器的法线光照完成，无需 Kotlin 层描边
-            if (enableDynamicBackground) {
+            if (enableDynamicBackground && lensRenderer?.isUsingNativeBackdrop != true) {
                 invalidate()
             }
             return
         }
+
+        clearNativeBackdrop(canvas)
 
         // ✅ API 31+ 旧 GPU 快速路径（模糊+饱和度，零拷贝）
         if (tryDrawHardwareBlur(canvas, calculatedBlurRadius)) {
@@ -1577,7 +1594,9 @@ open class LiquidGlassView @JvmOverloads constructor(
             touchX = tx, touchY = ty, touchAmp = tAmp
         )
 
-        val ok = renderer.draw(canvas, this, params, margin)
+        val useNativeBackdrop = debugUseNativeBackdrop && debugApiLevelCap >= Build.VERSION_CODES.CINNAMON_BUN &&
+            backdropSource == null && pendingBackdropSourceId == 0 && !refractionOutward && !enableShadow
+        val ok = renderer.draw(canvas, this, params, margin, useNativeBackdrop)
 
         if (ok && collectFrameStats) {
             // GPU 路径只统计 CPU 侧的录制耗时（实际着色在 GPU 异步执行）
@@ -1588,7 +1607,7 @@ open class LiquidGlassView @JvmOverloads constructor(
                 effectMs = 0f,
                 finalizeMs = 0f,
                 totalMs = totalMs,
-                effectName = "GPU Lens",
+                effectName = if (renderer.isUsingNativeBackdrop) "GPU Native Backdrop" else "GPU Lens",
                 blurRecomputed = false,
                 effectRecomputed = false,
                 processedWidth = width,
@@ -1599,6 +1618,13 @@ open class LiquidGlassView @JvmOverloads constructor(
             frameStatsListener?.invoke(stats)
         }
         return ok
+    }
+
+    private fun clearNativeBackdrop(canvas: Canvas) {
+        // 软件截图不使用 View 的 RenderNode，也不改变屏幕上的效果。
+        if (canvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            lensRenderer?.clearNativeBackdrop(this)
+        }
     }
 
     /**
@@ -2326,7 +2352,7 @@ open class LiquidGlassView @JvmOverloads constructor(
 
         // 清理透镜渲染器
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            lensRenderer?.release()
+            lensRenderer?.release(this)
         }
         lensRenderer = null
 

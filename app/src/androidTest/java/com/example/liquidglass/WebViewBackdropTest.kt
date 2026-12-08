@@ -40,6 +40,89 @@ class WebViewBackdropTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = 33)
+    fun systemBackdropFollowsWebViewScrollAndSwitchesBackToCapture() = withBackdrop { fixture ->
+        val glass = fixture.glasses.single()
+        val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+            Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.CINNAMON_BUN_2
+        await("Recorded backdrop caches the WebView") { fixture.web.layerType == View.LAYER_TYPE_HARDWARE }
+        val glassDraws = AtomicInteger()
+        onMain { glass.debugUseNativeBackdrop = true }
+        val expected = if (supported) "GPU Native Backdrop" else "GPU Lens"
+        await("Select the backdrop path for this Android version") { glass.lastFrameStats?.effectName == expected }
+        if (!supported) {
+            onMain { assertEquals(View.LAYER_TYPE_HARDWARE, fixture.web.layerType) }
+            return@withBackdrop
+        }
+
+        onMain {
+            assertEquals(View.LAYER_TYPE_NONE, fixture.web.layerType)
+            fixture.web.loaded.set(false)
+            fixture.web.loadDataWithBaseURL(
+                null,
+                "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
+                    "<style>body{margin:0}div{height:100vh}</style>" +
+                    "<div style='background:#dc2020'></div><div style='background:#2020dc'></div>",
+                "text/html", "utf-8", null
+            )
+        }
+        onMain {
+            glass.frameStatsListener = { glassDraws.incrementAndGet() }
+            glass.enableDynamicBackground = true
+        }
+        try {
+            assertStatic(fixture.web, glass)
+            assertGlassBackdropColor(glass, red = true)
+            val drawsBeforeScroll = glassDraws.get()
+            onMain { fixture.web.scrollTo(0, fixture.web.height) }
+            assertGlassBackdropColor(glass, red = false)
+            assertTrue("The system backdrop should scroll without a continuous glass redraw loop",
+                glassDraws.get() - drawsBeforeScroll <= 2)
+        } finally {
+            onMain {
+                glass.enableDynamicBackground = false
+                glass.frameStatsListener = null
+            }
+        }
+
+        onMain { glass.backdropSource = fixture.root }
+        await("An explicit source uses the recorded backdrop") {
+            glass.lastFrameStats?.effectName == "GPU Lens" && fixture.web.layerType == View.LAYER_TYPE_HARDWARE
+        }
+        onMain { glass.backdropSource = null }
+        await("Default source switches back to the system backdrop") {
+            glass.lastFrameStats?.effectName == "GPU Native Backdrop" && fixture.web.layerType == View.LAYER_TYPE_NONE
+        }
+        onMain { glass.debugUseNativeBackdrop = false }
+        await("Turning off the experiment restores the original path") {
+            glass.lastFrameStats?.effectName == "GPU Lens" && fixture.web.layerType == View.LAYER_TYPE_HARDWARE
+        }
+    }
+
+    private fun assertGlassBackdropColor(glass: LiquidGlassView, red: Boolean) {
+        val center = IntArray(2)
+        onMain {
+            glass.getLocationOnScreen(center)
+            center[0] += glass.width / 2
+            center[1] += glass.height / 2
+        }
+        var color = Color.TRANSPARENT
+        val deadline = SystemClock.uptimeMillis() + 4000L
+        do {
+            val screenshot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+            try {
+                color = screenshot.getPixel(center[0], center[1])
+            } finally {
+                screenshot.recycle()
+            }
+            val colorDifference = Color.red(color) - Color.blue(color)
+            if ((red && colorDifference > 50) || (!red && colorDifference < -50)) return
+            SystemClock.sleep(100L)
+        } while (SystemClock.uptimeMillis() < deadline)
+        org.junit.Assert.fail("Expected a ${if (red) "red" else "blue"} backdrop, got #${color.toUInt().toString(16)}")
+    }
+
+    @Test
     fun tallWebViewCachesViewportContainer() = withBackdrop(scroll = true) { fixture ->
         await("Bounded scroll cache") {
             fixture.web.height > fixture.root.height * 5 &&

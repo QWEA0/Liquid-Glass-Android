@@ -289,7 +289,10 @@
     <string name="scene_backdrop">Backdrop</string>
     <string name="backdrop_mode_sibling">Sibling</string>
     <string name="backdrop_mode_ancestor">Ancestor</string>
+    <string name="backdrop_mode_parent">Same parent</string>
     <string name="backdrop_hint_sibling">Glass sits in a transparent host beside the list; backdropSource points at the list content.</string>
     <string name="backdrop_hint_ancestor">Glass sits two containers deep; backdropSource points at the scene root.</string>
+    <string name="backdrop_system_switch">System backdrop</string>
+    <string name="backdrop_system_requires_qpr2">System backdrop requires Android 17 QPR2</string>
 </resources>
 

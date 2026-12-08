@@ -105,12 +105,14 @@ class ProfessionalDemoActivity : AppCompatActivity() {
     private var playgroundBackdrop = PlaygroundBackdrop.GRADIENT
 
     /** backdropSource 场景的拓扑：兄弟子树 / 跨层级祖先 */
-    private enum class BackdropMode(val labelRes: Int, val hintRes: Int) {
+    private enum class BackdropMode(val labelRes: Int, val hintRes: Int? = null) {
         SIBLING(R.string.backdrop_mode_sibling, R.string.backdrop_hint_sibling),
-        ANCESTOR(R.string.backdrop_mode_ancestor, R.string.backdrop_hint_ancestor)
+        ANCESTOR(R.string.backdrop_mode_ancestor, R.string.backdrop_hint_ancestor),
+        PARENT(R.string.backdrop_mode_parent)
     }
 
     private var backdropMode = BackdropMode.SIBLING
+    private var useNativeBackdrop = false
 
     /** 控制中心对照场景的页面：主页 / 点网络模块展开的二级页 */
     private enum class ControlCenterPage { MAIN, CONNECTIVITY }
@@ -277,6 +279,10 @@ class ProfessionalDemoActivity : AppCompatActivity() {
         // adb shell am start ... --es scene group：直接打开指定场景（取 Scene 枚举名，不分大小写）
         val requested = intent.getStringExtra("scene")?.let { name ->
             Scene.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        }
+        if (requested == Scene.BACKDROP && intent.hasExtra("native_backdrop")) {
+            backdropMode = BackdropMode.PARENT
+            useNativeBackdrop = intent.getBooleanExtra("native_backdrop", false)
         }
         showScene(requested ?: Scene.PLAYGROUND)
         startPerformanceMonitoring()
@@ -528,6 +534,7 @@ class ProfessionalDemoActivity : AppCompatActivity() {
         // BACKDROP 场景会把背景来源指到场景内的视图上，切走时必须解绑，
         // 否则其他场景的玻璃还在捕获一棵已经被移除的子树
         glassView.backdropSource = null
+        glassView.debugUseNativeBackdrop = false
         // TEXT 场景会改软键盘模式，切走时还原
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         // OVERLAYS 场景的弹层在独立 window 里，不随 sceneHost 的清空而消失
@@ -993,13 +1000,13 @@ class ProfessionalDemoActivity : AppCompatActivity() {
     }
 
     /**
-     * 场景：背景源 —— 玻璃和背景**没有父子关系**，背景由 [LiquidGlassView.backdropSource] 指定；
-     * 默认的"捕获直接父容器"在这里只会拍到透明，画面全黑。两种拓扑可切换：
+     * 场景：背景源，可切换三种视图层级：
      * - 兄弟子树：玻璃套在一层全透明的宿主容器里，backdropSource 指向旁边的列表内容，
      *   滚动时的重绘由该 API 自动挂的滚动监听触发
      * - 跨层级祖先：玻璃埋在 stage 下面两层容器里，backdropSource 直接指到 stage。
      *   这是 issue #12 的崩溃条件：stage → 玻璃 路径上的中间容器此刻正在录制自己的
      *   RenderNode，天真地 source.draw() 会对它重入 beginRecording；见 BackdropCapture
+     * - 同一容器：玻璃盖在滚动列表上，可对照系统取样与重新绘制背景。
      *
      * 文字行提供高频边界，折射没对齐一眼能看出来。切换条和提示挂在 stage 外，不参与捕获。
      */
@@ -1061,6 +1068,10 @@ class ProfessionalDemoActivity : AppCompatActivity() {
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
             }
+            BackdropMode.PARENT -> {
+                glassView.debugUseNativeBackdrop = useNativeBackdrop
+                stage.addView(glassView)
+            }
         }
 
         root.addView(
@@ -1073,12 +1084,39 @@ class ProfessionalDemoActivity : AppCompatActivity() {
             },
             topToggleParams()
         )
-        root.addView(TextView(this).apply {
-            text = getString(backdropMode.hintRes)
-            textSize = 13f
-            setTextColor(0xCCFFFFFF.toInt())
-            setShadowLayer(6f, 0f, 1f, Color.BLACK)
-            gravity = Gravity.CENTER
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            if (backdropMode == BackdropMode.PARENT) {
+                val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                    Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.CINNAMON_BUN_2
+                addView(Switch(this@ProfessionalDemoActivity).apply {
+                    setText(if (supported) R.string.backdrop_system_switch else R.string.backdrop_system_requires_qpr2)
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(12), dp(3), dp(12), dp(3))
+                    switchPadding = dp(12)
+                    minHeight = dp(48)
+                    background = GradientDrawable().apply {
+                        setColor(0xE60B1221.toInt())
+                        cornerRadius = dp(24).toFloat()
+                    }
+                    isEnabled = supported
+                    isChecked = supported && useNativeBackdrop
+                    setOnCheckedChangeListener { _, checked ->
+                        useNativeBackdrop = checked
+                        glassView.debugUseNativeBackdrop = checked
+                    }
+                }, LinearLayout.LayoutParams(-2, -2))
+            }
+            backdropMode.hintRes?.let { hint ->
+                addView(TextView(this@ProfessionalDemoActivity).apply {
+                    text = getString(hint)
+                    textSize = 13f
+                    setTextColor(0xCCFFFFFF.toInt())
+                    setShadowLayer(6f, 0f, 1f, Color.BLACK)
+                    gravity = Gravity.CENTER
+                })
+            }
         }, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT

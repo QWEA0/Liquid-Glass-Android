@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
 }
 
 // 签名配置从 keystore.properties 读取（该文件不入库）。
@@ -16,7 +15,9 @@ android {
     // 库代码已拆分到 :liquidglass 模块（com.example.liquidglass），
     // demo 使用独立命名空间避免 R 类冲突；applicationId 保持不变
     namespace = "com.example.liquidglass.demo"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.example.liquidglass"
@@ -52,19 +53,20 @@ android {
         }
     }
 
-    // 产物直接命名为可分发的文件名，省去发布前手动改名
-    applicationVariants.all {
-        outputs.all {
-            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl)
-                .outputFileName = "LiquidGlass-demo-$versionName-$name.apk"
-        }
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
+}
+
+androidComponents {
+    // 产物直接命名为可分发的文件名，省去发布前手动改名
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set(output.versionName.map { version ->
+                "LiquidGlass-demo-$version-${variant.name}.apk"
+            })
+        }
     }
 }
 

@@ -64,6 +64,7 @@ Thumbs.db
 
 # Gradle cache
 .gradle/
+/.kotlin/
 /liquid-glass-studio
 gradle-app.setting
 !gradle-wrapper.jar

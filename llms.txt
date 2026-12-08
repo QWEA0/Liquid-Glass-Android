@@ -144,6 +144,9 @@ glass.enableDynamicBackground = true   // REQUIRED if the backdrop moves or the 
 - **API 36+ (Android 16) enables extra polish automatically** — nonlinear vibrancy
   saturation, single-pass rim highlight, per-pixel adaptive tint on the non-lens
   pipelines. No new properties, nothing to configure, silent fallback below 36.
+- **`debugUseNativeBackdrop` (Boolean, default `false`, debug only)** uses the system
+  backdrop on Android 17 QPR2 (API 37.2+) with the default source, inward refraction and
+  shadow disabled. Try the switch under **Backdrop → Same parent** in the demo.
 - **`debugApiLevelCap` (Int, debug only)** clamps the version-tiered pipeline selection
   so a high-API device can preview lower tiers; `effectiveApiLevel` (read-only) is
   `min(device SDK, cap)`. Do not set the cap in production code.

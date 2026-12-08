@@ -289,7 +289,10 @@
     <string name="scene_backdrop">背景源</string>
     <string name="backdrop_mode_sibling">兄弟子树</string>
     <string name="backdrop_mode_ancestor">跨层祖先</string>
+    <string name="backdrop_mode_parent">同一容器</string>
     <string name="backdrop_hint_sibling">玻璃在列表旁边的透明宿主里，backdropSource 指向列表内容。</string>
     <string name="backdrop_hint_ancestor">玻璃埋在两层容器里，backdropSource 直接指向场景根布局。</string>
+    <string name="backdrop_system_switch">系统背景取样</string>
+    <string name="backdrop_system_requires_qpr2">系统背景取样需要 Android 17 QPR2</string>
 </resources>
 
