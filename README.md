@@ -355,6 +355,25 @@ between light and dark to match the backdrop, until you set an explicit color.
 | `LiquidGlassToast` | Toast-shaped glass message in **its own window, stacked above the activity and any open dialog or bottom sheet** (a non-touchable, non-focusable app window, not a `Toast` window). Its backdrop is composed from the app's windows beneath it (the activity, dialogs and their dim), so it refracts whatever it covers, and it is unaffected by the API 30 custom-toast deprecation. A dialog opened while it is showing does not cover it; with the keyboard up it sits above the keyboard. `makeText(context, text, duration).show()`; `LENGTH_SHORT` / `LENGTH_LONG` equal `Toast`'s. `setIcon(drawable)` / `setIconResource(id)`, `setIconTintEnabled(false)` for full-colour icons, `setGravity(gravity, xOffset, yOffset)`, `durationMillis`, `setTextColor(color)`, `cancel()`, `cancelCurrent()`. Exposes `glass`, `textView`, `imageView`. Needs an Activity context (a dialog's context also works); one toast at a time, a new `show()` replaces the previous one; removed when the activity is destroyed |
 | `LiquidGlassDialogBuilder` | `MaterialAlertDialogBuilder` whose whole panel is wrapped in a `LiquidGlassView`. Backdrop is captured from the activity behind, title/message/buttons follow the adaptive light-dark switch. Kotlin: `cornerRadiusDp`, `glassBlurAmount`, `animateShow`, `dimBehind`, `glassSetup`, `glass`, `dismissAnimated()`. Java: `configureGlass(GlassConfigurator)` is the SAM-friendly stand-in for `glassSetup`; `overLightTextColor` / `overDarkTextColor` override the adaptive text colours. Requires the app to depend on appcompat + material (the library keeps them `compileOnly`) |
 
+**Tab bar capture.** A floating tab bar can live beside a scrolling content view in
+a `FrameLayout`. Use `wrap_content` height for the bar. Point the outer glass at the
+content and let the built-in droplet sample its parent, which includes the rendered
+glass surface, icons and labels. A transparent labels-only source can leave dark edges.
+
+```kotlin
+// content and bar are sibling views in this example.
+bar.backdropSource = content
+bar.enableDynamicBackground = true
+bar.setTabs(listOf(
+    LiquidGlassTabBar.TabItem("Network", networkIcon),
+    LiquidGlassTabBar.TabItem("Settings", settingsIcon)
+))
+```
+
+Scroll a striped background behind the stationary bar, then drag the droplet across an
+icon. The first check exercises page capture, the second checks foreground refraction.
+For WebView content, see the hardware layer guidance below.
+
 See [docs/LIQUID_GLASS_V2.md](docs/LIQUID_GLASS_V2.md) for the full lens-pipeline documentation.
 
 > **Using an AI coding agent?** [llms.txt](llms.txt) is a condensed, machine-readable digest of
@@ -861,6 +880,13 @@ glass.blurMethod = BlurMethod.SMART         // 合法枚举名见下方表格
 | `LiquidGlassListGroup` | 装列表项的竖向 `LinearLayout`，两种排布：`MERGED`（行贴边拼成一块，只有组外沿有透镜边缘）和 `SEPARATED`（每行独立圆角卡片，行间留 `itemSpacing`）。子项增减时自动重新分配位置，`backdropSource` / `enableDynamicBackground` 下发到每一行。XML：`app:glassListStyle`、`app:glassItemSpacing`、`app:cornerRadius`、`app:backdropSourceId`。Kotlin：`style`、`itemSpacing`、`cornerRadius`、`backdropSource`、`enableDynamicBackground`、`applyPositions()` |
 | `LiquidGlassToast` | Toast 形状的玻璃消息条，**自带一个 window，叠在 Activity 和打开着的弹窗、底部弹层之上**（不可触摸、不抢焦点的应用 window，不是 `Toast` window）。玻璃的背景由底下各层 window（Activity、弹窗及其变暗层）拼成，折射的就是它盖住的画面，也不受 API 30 自定义 Toast 废弃的影响。显示期间再打开的弹窗不会盖住它；键盘弹出时落在键盘上方。`makeText(context, text, duration).show()`；`LENGTH_SHORT` / `LENGTH_LONG` 与 `Toast` 相同。`setIcon(drawable)` / `setIconResource(id)`、彩色图标用 `setIconTintEnabled(false)`、`setGravity(gravity, xOffset, yOffset)`、`durationMillis`、`setTextColor(color)`、`cancel()`、`cancelCurrent()`。暴露 `glass`、`textView`、`imageView`。需要 Activity 的 Context（传弹窗的 context 也行）；同时只显示一条，再次 `show()` 顶掉上一条；Activity 销毁时随之移除 |
 | `LiquidGlassDialogBuilder` | 把 `MaterialAlertDialogBuilder` 的整个面板套进 `LiquidGlassView`。背景从后面的 Activity 采，标题/正文/按钮跟随明暗自适应切换。Kotlin：`cornerRadiusDp`、`glassBlurAmount`、`animateShow`、`dimBehind`、`glassSetup`、`glass`、`dismissAnimated()`。Java：`configureGlass(GlassConfigurator)` 是 `glassSetup` 的 SAM 接口版本；`overLightTextColor` / `overDarkTextColor` 可覆盖自适应文字色。使用方需自行依赖 appcompat + material（库里是 `compileOnly`） |
+
+**标签栏的两层采样。** 悬浮标签栏与滚动内容可以作为同一个 `FrameLayout` 的两个子视图。
+外栏高度用 `wrap_content`，设置 `bar.backdropSource = content` 和 `bar.enableDynamicBackground = true`。
+内置玻璃滴默认采样父栏，折射已绘制的玻璃面、图标和文字。只采透明标签行可能导致边缘发黑。
+
+先让条纹背景在静止的栏下滚动，检查页面采样。再把玻璃滴拖过图标，检查前景折射。
+WebView 的硬件层设置见下文。
 
 完整透镜管线文档见 [docs/LIQUID_GLASS_V2.md](docs/LIQUID_GLASS_V2.md)。
 
